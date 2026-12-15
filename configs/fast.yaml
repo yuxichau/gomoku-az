@@ -1,0 +1,25 @@
+# One pass ≈ 5 minutes, whatever the machine.
+#
+# `minutes_per_iter` is a time budget: the driver measures seconds-per-game and
+# trims the game count to fit. The first pass uses a 2.5 s/game guess, so it is
+# close to the target immediately. `games_per_iter` is only the upper bound.
+#
+# 20 passes ≈ 100 minutes ≈ 3,000 games. A checkpoint every pass, so you can
+# play gen_0000 … gen_0019 and watch the ladder move.
+run:
+  name: fast
+  minutes_per_iter: 5
+  games_per_iter: 400      # upper bound, not a target
+  iterations: 20
+  checkpoint_every: 1
+  eval_every: 1
+  eval_games: 40
+  eval_sims: 120
+  seed: 0
+
+selfplay:
+  sims: 300                # cheaper per move than 400; more games per pass
+
+train:
+  min_positions: 2000      # ~500 games of buffer before training starts
+  buffer_positions: 200000

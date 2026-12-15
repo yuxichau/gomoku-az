@@ -1,0 +1,15 @@
+# Two full iterations at the real net size: ~16 minutes on an M4 Pro.
+# Enough to see the checkpoint ladder and the first sign of real play.
+run:
+  name: quick
+  iterations: 2
+  games_per_iter: 200
+  checkpoint_every: 1
+  eval_every: 1
+  eval_games: 40
+  eval_sims: 200
+  seed: 0
+
+train:
+  # 400 games is ~6k positions, so the default 20k gate would never open.
+  min_positions: 4000

@@ -1,0 +1,32 @@
+run:
+  name: smoke
+  iterations: 2
+  games_per_iter: 4
+  checkpoint_every: 1
+  eval_every: 1
+  eval_games: 4
+  eval_sims: 40
+
+net:
+  blocks: 2
+  channels: 32
+  dilations: [1, 2]
+
+selfplay:
+  sims: 24
+  temperature_moves: 6
+  workers: 1
+
+mcts:
+  batch: 8
+  capacity_sims: 256
+
+train:
+  batch_size: 16
+  min_positions: 20
+  steps_per_iter: 4
+  buffer_positions: 5000
+
+play:
+  sims: 100
+  port: 8766

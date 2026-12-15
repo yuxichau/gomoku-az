@@ -1,0 +1,43 @@
+run:
+  name: main
+  iterations: 100
+  games_per_iter: 200
+  checkpoint_every: 5
+  eval_every: 10
+  eval_games: 100
+  eval_sims: 200
+  seed: 0
+
+net:
+  blocks: 4
+  channels: 96
+  dilations: [1, 2, 4]
+  aux: false
+
+mcts:
+  cpuct: 1.4
+  batch: 32
+  dirichlet_alpha: 0.15
+  dirichlet_eps: 0.25
+  capacity_sims: 4096
+
+selfplay:
+  sims: 400
+  temperature_moves: 12
+  temperature_final: 0.0
+  resign_threshold: -0.97
+  resign_plies: 4
+  resign_check_prob: 0.10
+  workers: 1
+  tta: 1
+
+train:
+  batch_size: 128
+  lr: 2.0e-3
+  steps_per_iter: 400
+  min_positions: 20000
+  buffer_positions: 600000
+
+play:
+  sims: 400
+  port: 8765

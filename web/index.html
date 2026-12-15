@@ -1,0 +1,458 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gomoku — play a checkpoint</title>
+<style>
+  :root {
+    --bg: #12141a;
+    --panel: #1a1d26;
+    --line: #2a2f3d;
+    --text: #e6e8ef;
+    --dim: #8b93a7;
+    --accent: #e0a458;
+    --good: #5fd39a;
+    --bad: #e2686d;
+    --wood: #c9a06a;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font: 14px/1.5 -apple-system, BlinkMacSystemFont, "SF Pro Text", Inter, system-ui, sans-serif;
+    display: flex; justify-content: center; padding: 24px;
+  }
+  .wrap { display: flex; gap: 24px; align-items: flex-start; max-width: 1060px; width: 100%; flex-wrap: wrap; }
+  .boardBox { position: relative; flex: 1 1 420px; max-width: 620px; }
+  canvas { display: block; border-radius: 10px; box-shadow: 0 18px 50px rgba(0,0,0,.55); cursor: pointer; max-width: 100%; height: auto; }
+  aside {
+    flex: 1 1 300px; min-width: 290px; background: var(--panel);
+    border: 1px solid var(--line); border-radius: 12px; padding: 18px;
+    display: flex; flex-direction: column; gap: 14px;
+  }
+  h1 { font-size: 15px; margin: 0; letter-spacing: .02em; font-weight: 600; }
+  h1 span { color: var(--dim); font-weight: 400; }
+  label.f { display: block; font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--dim); margin-bottom: 5px; }
+  select, button, input[type=range] { width: 100%; font: inherit; }
+  select {
+    background: #0e1015; color: var(--text); border: 1px solid var(--line);
+    border-radius: 8px; padding: 8px 10px;
+  }
+  .meta { font-size: 12px; color: var(--dim); min-height: 30px; }
+  .meta b { color: var(--text); font-weight: 500; }
+  .row { display: flex; gap: 8px; }
+  button {
+    background: #252a36; color: var(--text); border: 1px solid var(--line);
+    border-radius: 8px; padding: 9px 12px; cursor: pointer; transition: .12s;
+  }
+  button:hover { background: #2f3543; }
+  button.primary { background: var(--accent); color: #1a1206; border-color: transparent; font-weight: 600; }
+  button.primary:hover { filter: brightness(1.08); }
+  button:disabled { opacity: .45; cursor: default; }
+  .status { font-size: 15px; font-weight: 600; padding: 10px 12px; border-radius: 8px; background: #0e1015; }
+  .status.you { color: var(--good); }
+  .status.agent { color: var(--accent); }
+  .status.over { color: var(--bad); }
+  .seg { display: flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+  .seg button { border: 0; border-radius: 0; flex: 1; background: #171a22; }
+  .seg button.on { background: #333a4a; }
+  .agent-grid { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+  .agent-card { min-width:0; }
+  .mode-note { font-size:11px; color:var(--dim); margin-top:5px; }
+  .slider { display: flex; align-items: center; gap: 10px; }
+  .slider output { font-variant-numeric: tabular-nums; color: var(--accent); width: 46px; text-align: right; font-weight: 600; }
+  .moves { height: 168px; overflow-y: auto; font-size: 12.5px; color: var(--dim); border-top: 1px solid var(--line); padding-top: 8px; }
+  .moves div { display: flex; justify-content: space-between; padding: 1px 2px; }
+  .moves .b { color: #dfe3ee; }
+  .moves .w { color: #9aa3b8; }
+  .check { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--dim); cursor: pointer; }
+  .check input { width: auto; }
+  .eval { font-size: 12px; color: var(--dim); border-top: 1px solid var(--line); padding-top: 8px; }
+  .eval b { color: var(--accent); }
+  .thinking {
+    position: absolute; inset: 0; display: none; align-items: center; justify-content: center;
+    background: rgba(10,12,16,.55); border-radius: 10px; font-weight: 600; letter-spacing: .04em;
+  }
+  .thinking.on { display: flex; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); margin-right: 8px; animation: p 1s infinite; }
+  @keyframes p { 50% { opacity: .25; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="boardBox">
+    <canvas id="board" width="620" height="620"></canvas>
+    <div class="thinking" id="thinking"><span class="dot"></span>thinking…</div>
+  </div>
+
+  <aside>
+    <h1>Gomoku <span>· play or compare agents</span></h1>
+
+    <div>
+      <label class="f">Game mode</label>
+      <div class="seg" id="mode">
+        <button type="button" data-mode="human" class="on">Human vs agent</button>
+        <button type="button" data-mode="selfplay">Agent vs agent</button>
+      </div>
+      <div class="mode-note" id="modeNote">Choose a checkpoint or Greedy as your opponent.</div>
+    </div>
+
+    <div id="humanControls">
+      <label class="f">Opponent</label>
+      <select id="ckpt"></select>
+      <div class="meta" id="ckptMeta"></div>
+    </div>
+
+    <div id="duelControls" hidden>
+      <label class="f">Choose both players</label>
+      <div class="agent-grid">
+        <div class="agent-card"><label class="f" for="agentBlack">Black</label><select id="agentBlack"></select></div>
+        <div class="agent-card"><label class="f" for="agentWhite">White</label><select id="agentWhite"></select></div>
+      </div>
+      <div class="mode-note">Pick any two checkpoints, or select Greedy for either side.</div>
+    </div>
+
+    <div>
+      <label class="f">Search strength (simulations / move)</label>
+      <div class="slider">
+        <input id="sims" type="range" min="50" max="2000" step="50" value="400">
+        <output id="simsOut">400</output>
+      </div>
+    </div>
+
+    <div id="sideControls">
+      <label class="f">You play</label>
+      <div class="seg" id="side">
+        <button data-black="1" class="on">Black</button>
+        <button data-black="0">White</button>
+      </div>
+    </div>
+
+    <div class="row">
+      <button class="primary" id="newGame">New game</button>
+      <button id="undo">Undo</button>
+      <button id="duelToggle" hidden>Pause</button>
+    </div>
+
+    <div class="status you" id="status">loading…</div>
+
+    <label class="check"><input type="checkbox" id="heat" checked> show search heatmap</label>
+
+    <div class="eval" id="eval">—</div>
+
+    <div class="moves" id="moves"></div>
+  </aside>
+</div>
+
+<script>
+const BOARD = 15, PAD = 30, CELL = 40, R = 17;
+const cv = document.getElementById('board'), ctx = cv.getContext('2d');
+let S = null, busy = false, hover = -1, showHeat = true;
+let currentMode = 'human', duelRunning = false, duelTimer = null;
+
+const el = id => document.getElementById(id);
+
+function px(i) { const r = Math.floor(i / BOARD), c = i % BOARD; return [PAD + c * CELL, PAD + r * CELL]; }
+
+function draw() {
+  if (!S) return;
+  ctx.fillStyle = '#c9a06a';
+  ctx.fillRect(0, 0, cv.width, cv.height);
+  // subtle grain
+  const g = ctx.createLinearGradient(0, 0, cv.width, cv.height);
+  g.addColorStop(0, 'rgba(255,255,255,.10)');
+  g.addColorStop(1, 'rgba(0,0,0,.10)');
+  ctx.fillStyle = g; ctx.fillRect(0, 0, cv.width, cv.height);
+
+  ctx.strokeStyle = 'rgba(60,42,22,.55)';
+  ctx.lineWidth = 1;
+  for (let k = 0; k < BOARD; k++) {
+    const p = PAD + k * CELL;
+    ctx.beginPath(); ctx.moveTo(PAD, p); ctx.lineTo(PAD + (BOARD - 1) * CELL, p); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(p, PAD); ctx.lineTo(p, PAD + (BOARD - 1) * CELL); ctx.stroke();
+  }
+  ctx.fillStyle = 'rgba(50,34,16,.8)';
+  for (const [r, c] of [[3,3],[3,11],[11,3],[11,11],[7,7]]) {
+    ctx.beginPath(); ctx.arc(PAD + c * CELL, PAD + r * CELL, 3.2, 0, 7); ctx.fill();
+  }
+
+  // heatmap of root visits
+  if (showHeat && S.agent && S.agent.visits) {
+    const v = S.agent.visits, max = Math.max(...v);
+    if (max > 0) {
+      for (let i = 0; i < v.length; i++) {
+        if (v[i] <= 0) continue;
+        const [x, y] = px(i), a = Math.pow(v[i] / max, 0.7) * 0.55;
+        ctx.fillStyle = `rgba(80,140,255,${a})`;
+        ctx.fillRect(x - CELL/2 + 3, y - CELL/2 + 3, CELL - 6, CELL - 6);
+      }
+    }
+  }
+
+  // ghost stone
+  if (!busy && hover >= 0 && S.cells[hover] === 0 && !S.winner && !S.full) {
+    ctx.globalAlpha = 0.32;
+    stone(hover, S.to_move === 0 ? 'black' : 'white');
+    ctx.globalAlpha = 1;
+  }
+
+  for (let i = 0; i < 225; i++) if (S.cells[i] !== 0) stone(i, S.cells[i] === 1 ? 'black' : 'white');
+
+  // last move ring
+  if (S.last >= 0) {
+    const [x, y] = px(S.last);
+    ctx.strokeStyle = '#e0a458'; ctx.lineWidth = 2.5;
+    ctx.beginPath(); ctx.arc(x, y, R - 3.5, 0, 7); ctx.stroke();
+  }
+
+  // top moves from the last search
+  if (S.agent && S.agent.visits) {
+    const v = S.agent.visits.map((n, i) => [n, i]).filter(a => a[0] > 0).sort((a, b) => b[0] - a[0]).slice(0, 5);
+    v.forEach(([n, i], rank) => {
+      if (S.cells[i] !== 0) return;
+      const [x, y] = px(i);
+      ctx.fillStyle = 'rgba(20,24,32,.78)';
+      ctx.beginPath(); ctx.arc(x + 12, y - 12, 9, 0, 7); ctx.fill();
+      ctx.fillStyle = '#e0a458';
+      ctx.font = '600 11px ui-sans-serif, system-ui';
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(String(rank + 1), x + 12, y - 11.5);
+    });
+  }
+}
+
+function stone(i, colour) {
+  const [x, y] = px(i);
+  const g = ctx.createRadialGradient(x - R*0.35, y - R*0.4, R*0.1, x, y, R);
+  if (colour === 'black') { g.addColorStop(0, '#5a6070'); g.addColorStop(.45, '#22262f'); g.addColorStop(1, '#0b0d11'); }
+  else { g.addColorStop(0, '#ffffff'); g.addColorStop(.6, '#e8e9ee'); g.addColorStop(1, '#b6b9c4'); }
+  ctx.fillStyle = g;
+  ctx.beginPath(); ctx.arc(x, y, R, 0, 7); ctx.fill();
+  ctx.strokeStyle = 'rgba(0,0,0,.25)'; ctx.lineWidth = 1; ctx.stroke();
+}
+
+function hit(ev) {
+  const rect = cv.getBoundingClientRect();
+  const x = (ev.clientX - rect.left) * cv.width / rect.width;
+  const y = (ev.clientY - rect.top) * cv.height / rect.height;
+  const c = Math.round((x - PAD) / CELL), r = Math.round((y - PAD) / CELL);
+  if (r < 0 || r >= BOARD || c < 0 || c >= BOARD) return -1;
+  const [cx, cy] = px(r * BOARD + c);
+  if (Math.hypot(x - cx, y - cy) > CELL * 0.52) return -1;
+  return r * BOARD + c;
+}
+
+cv.addEventListener('mousemove', e => { const h = hit(e); if (h !== hover) { hover = h; draw(); } });
+cv.addEventListener('mouseleave', () => { hover = -1; draw(); });
+cv.addEventListener('click', e => {
+  const mv = hit(e);
+  if (mv < 0 || busy || !S || S.winner || S.full) return;
+  if (S.mode !== 'human' || (S.to_move === 0) !== S.human_black) return;
+  post('/api/move', { move: mv });
+});
+
+function render() {
+  if (!S) return;
+  draw();
+  el('status').textContent = S.message;
+  el('status').className = 'status ' +
+    (S.winner || S.full ? 'over' : (S.mode === 'selfplay' ? 'agent' : ((S.to_move === 0) === S.human_black ? 'you' : 'agent')));
+  currentMode = S.mode || 'human';
+  updateModeControls();
+
+  const mv = el('moves');
+  mv.innerHTML = S.moves.map((m, k) => {
+    const cls = m.player === 0 ? 'b' : 'w';
+    return `<div><span class="${cls}">${k + 1}. ${m.player === 0 ? '●' : '○'}</span><span>${m.name}</span></div>`;
+  }).join('');
+  mv.scrollTop = mv.scrollHeight;
+
+  if (S.agent && S.agent.visits) {
+    const v = S.agent.visits.map((n, i) => [n, i]).filter(a => a[0] > 0).sort((a, b) => b[0] - a[0]).slice(0, 3);
+    const total = S.agent.visits.reduce((a, b) => a + b, 0) || 1;
+    const names = v.map(([n, i]) => `${cellName(i)} ${(100 * n / total).toFixed(0)}%`).join(' · ');
+    const valueText = S.agent.value == null ? '' : ` · value <b>${S.agent.value >= 0 ? '+' : ''}${S.agent.value.toFixed(2)}</b>`;
+    el('eval').innerHTML =
+      `${S.agent.name || 'Agent'}${valueText} · top: ${names}` +
+      (S.agent.proven && S.agent.proven.length ? ` · <b>forced win found</b>` : '');
+  } else {
+    el('eval').textContent = '—';
+  }
+  busy = false;
+  el('thinking').classList.remove('on');
+}
+
+function cellName(i) {
+  const r = Math.floor(i / BOARD), c = i % BOARD;
+  return String.fromCharCode(65 + c) + (BOARD - r);
+}
+
+async function post(url, body) {
+  busy = true;
+  el('thinking').classList.add('on');
+  try {
+    const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) });
+    S = await r.json();
+    if (S.error) console.warn(S.error);
+  } catch (e) { console.error(e); }
+  render();
+  return S;
+}
+
+function updateModeControls() {
+  const selfplay = currentMode === 'selfplay';
+  el('humanControls').hidden = selfplay;
+  el('duelControls').hidden = !selfplay;
+  el('sideControls').hidden = selfplay;
+  el('undo').hidden = selfplay;
+  el('duelToggle').hidden = !selfplay || !S || S.winner || S.full || (!S.moves.length && !duelRunning);
+  el('duelToggle').textContent = duelRunning ? 'Pause' : 'Resume';
+  document.querySelectorAll('#mode button').forEach(b => b.classList.toggle('on', b.dataset.mode === currentMode));
+  el('modeNote').textContent = selfplay
+    ? 'The two selected agents will play automatically. Pause at any time.'
+    : 'Choose a checkpoint or Greedy as your opponent.';
+  el('newGame').textContent = selfplay ? 'Start match' : 'New game';
+}
+
+function stopDuel() {
+  duelRunning = false;
+  if (duelTimer) clearTimeout(duelTimer);
+  duelTimer = null;
+}
+
+function scheduleDuel() {
+  if (!duelRunning || busy || !S || S.mode !== 'selfplay' || S.winner || S.full) {
+    if (S && (S.winner || S.full)) stopDuel();
+    updateModeControls();
+    return;
+  }
+  duelTimer = setTimeout(async () => {
+    if (!duelRunning) return;
+    await post('/api/step', {});
+    scheduleDuel();
+  }, 450);
+}
+
+async function loadCheckpoints() {
+  const r = await fetch('/api/checkpoints');
+  const { checkpoints } = await r.json();
+  const sel = el('ckpt');
+  sel.innerHTML = '';
+  const greedy = document.createElement('option');
+  greedy.value = 'greedy'; greedy.textContent = 'Greedy'; greedy.dataset.meta = JSON.stringify({ label: 'Greedy' });
+  sel.appendChild(greedy);
+  for (const c of checkpoints) {
+    const o = document.createElement('option');
+    o.value = c.path;
+    const wr = c.winrate_greedy == null ? '' : ` · ${(100 * c.winrate_greedy).toFixed(0)}% v greedy`;
+    o.textContent = `${c.label}${wr}`;
+    o.dataset.meta = JSON.stringify(c);
+    sel.appendChild(o);
+  }
+  fillAgentSelect(el('agentBlack'), checkpoints, 'greedy');
+  fillAgentSelect(el('agentWhite'), checkpoints, checkpoints.length ? checkpoints[checkpoints.length - 1].path : 'greedy');
+  if (S && S.ckpt) {
+    const m = checkpoints.find(c => c.path === S.ckpt);
+    if (m) sel.value = m.path;
+  }
+  if (S && S.opponent_agent) sel.value = S.opponent_agent;
+  if (S && S.agent_black) el('agentBlack').value = S.agent_black;
+  if (S && S.agent_white) el('agentWhite').value = S.agent_white;
+  updateMeta();
+  return checkpoints;
+}
+
+function fillAgentSelect(sel, checkpoints, selected) {
+  sel.innerHTML = '';
+  const greedy = document.createElement('option');
+  greedy.value = 'greedy'; greedy.textContent = 'Greedy';
+  sel.appendChild(greedy);
+  for (const c of checkpoints) {
+    const o = document.createElement('option');
+    o.value = c.path; o.textContent = c.label;
+    sel.appendChild(o);
+  }
+  if ([...sel.options].some(o => o.value === selected)) sel.value = selected;
+}
+
+function updateMeta() {
+  const sel = el('ckpt');
+  const o = sel.selectedOptions[0];
+  if (!o) { el('ckptMeta').textContent = 'no checkpoints — run training first'; return; }
+  const m = JSON.parse(o.dataset.meta || '{}');
+  if (sel.value === 'greedy') { el('ckptMeta').textContent = 'Rule-based 1-ply tactical baseline'; return; }
+  const parts = [];
+  parts.push(`<b>${(m.games || 0).toLocaleString()}</b> games`);
+  if (m.params) parts.push(`${(m.params / 1e6).toFixed(2)}M params`);
+  if (m.winrate_greedy != null) parts.push(`<b>${(100 * m.winrate_greedy).toFixed(0)}%</b> vs greedy`);
+  parts.push(m.created || '');
+  el('ckptMeta').innerHTML = parts.filter(Boolean).join(' · ');
+}
+
+el('ckpt').addEventListener('change', updateMeta);
+el('sims').addEventListener('input', e => { el('simsOut').textContent = e.target.value; });
+el('heat').addEventListener('change', e => { showHeat = e.target.checked; draw(); });
+
+document.querySelectorAll('#mode button').forEach(b => b.addEventListener('click', () => {
+  currentMode = b.dataset.mode;
+  stopDuel();
+  updateModeControls();
+}));
+
+document.querySelectorAll('#side button').forEach(b => b.addEventListener('click', () => {
+  document.querySelectorAll('#side button').forEach(x => x.classList.remove('on'));
+  b.classList.add('on');
+}));
+
+el('newGame').addEventListener('click', () => {
+  stopDuel();
+  const selfplay = currentMode === 'selfplay';
+  const opponent = el('ckpt').value;
+  const black = document.querySelector('#side button.on').dataset.black === '1';
+  post('/api/new', {
+    mode: selfplay ? 'selfplay' : 'human',
+    ckpt: !selfplay && opponent !== 'greedy' ? opponent : undefined,
+    opponent_agent: !selfplay ? opponent : undefined,
+    agent_black: selfplay ? el('agentBlack').value : undefined,
+    agent_white: selfplay ? el('agentWhite').value : undefined,
+    sims: parseInt(el('sims').value, 10),
+    human_black: black,
+  }).then(() => {
+    if (selfplay) { duelRunning = true; updateModeControls(); scheduleDuel(); }
+  });
+});
+el('undo').addEventListener('click', () => post('/api/undo', {}));
+el('duelToggle').addEventListener('click', () => {
+  if (duelRunning) stopDuel();
+  else { duelRunning = true; scheduleDuel(); }
+  updateModeControls();
+});
+
+(async function init() {
+  const r = await fetch('/api/state');
+  S = await r.json();
+  const cps = await loadCheckpoints();
+  // the server's current checkpoint wins over whatever the list order suggests
+  if (S.ckpt && cps.some(c => c.path === S.ckpt)) {
+    el('ckpt').value = S.ckpt;
+    updateMeta();
+  }
+  if (S.ckpt) { el('sims').value = S.sims; el('simsOut').textContent = S.sims; }
+  currentMode = S.mode || 'human';
+  updateModeControls();
+  if (!S.moves.length && S.mode !== 'selfplay' && el('ckpt').value) {
+    await post('/api/new', {
+      ckpt: el('ckpt').value,
+      opponent_agent: el('ckpt').value,
+      mode: 'human',
+      sims: parseInt(el('sims').value, 10),
+      human_black: S.human_black !== false,
+    });
+  } else {
+    render();
+    if (S.mode === 'selfplay' && !S.winner && !S.full) { duelRunning = true; scheduleDuel(); }
+  }
+})();
+</script>
+</body>
+</html>

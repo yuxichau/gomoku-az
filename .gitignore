@@ -1,0 +1,27 @@
+# Python environments
+.venv/
+venv/
+env/
+
+# Training outputs: checkpoints, replay buffers, metrics, and self-play data
+runs/
+
+# Python bytecode, test, type-checker, and linter caches
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+coverage.xml
+
+# Local secrets and logs
+.env
+.env.*
+!.env.example
+*.log
+
+# Editor and OS temporary files
+.DS_Store
+*.swp
+*.tmp

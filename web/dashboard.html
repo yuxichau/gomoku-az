@@ -1,0 +1,370 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gomoku training dashboard</title>
+<style>
+  :root {
+    --bg:#0f1116; --panel:#171a21; --line:#262b36; --text:#e6e8ef; --dim:#828a9c;
+    --accent:#e0a458; --good:#5fd39a; --bad:#e2686d; --blue:#5b9cf6; --violet:#b07cf0;
+  }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); padding:20px 24px 40px;
+         font:13px/1.45 -apple-system, BlinkMacSystemFont, "SF Pro Text", Inter, system-ui, sans-serif; }
+  header { display:flex; align-items:center; gap:16px; flex-wrap:wrap; margin-bottom:16px; }
+  h1 { font-size:15px; margin:0; font-weight:600; letter-spacing:.02em; }
+  h1 span { color:var(--dim); font-weight:400; }
+  select { background:#0c0e13; color:var(--text); border:1px solid var(--line);
+           border-radius:7px; padding:5px 9px; font:inherit; }
+  .pill { font-size:11px; padding:3px 9px; border-radius:999px; border:1px solid var(--line); color:var(--dim); }
+  .pill.live { color:var(--good); border-color:#2c5544; }
+  .pill.stale { color:var(--accent); border-color:#5a4526; }
+  .spacer { flex:1; }
+  .cards { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:12px; margin-bottom:16px; }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:12px 14px; }
+  .card .k { font-size:10.5px; text-transform:uppercase; letter-spacing:.08em; color:var(--dim); }
+  .card .v { font-size:20px; font-weight:600; margin-top:3px; font-variant-numeric:tabular-nums; }
+  .card .s { font-size:11px; color:var(--dim); margin-top:1px; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(420px,1fr)); gap:12px; margin-bottom:16px; }
+  .panel { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:12px 12px 6px; }
+  .panel h2 { font-size:11.5px; margin:0 0 6px 2px; font-weight:600; color:var(--dim);
+              text-transform:uppercase; letter-spacing:.08em; }
+  .chart-head { display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; }
+  .chart-toggles { display:flex; align-items:center; gap:6px; flex-wrap:wrap; }
+  .chart-toggle { display:inline-flex; align-items:center; gap:5px; border:1px solid var(--line);
+                  border-radius:6px; padding:3px 7px; color:var(--dim); font-size:11px; cursor:pointer; }
+  .chart-toggle input { accent-color:var(--accent); margin:0; }
+  .chart-toggle.total { accent-color:var(--text); }
+  .chart-toggle.policy { accent-color:var(--blue); }
+  .chart-toggle.value { accent-color:var(--accent); }
+  canvas { width:100%; height:170px; display:block; }
+  table { width:100%; border-collapse:collapse; font-size:12.5px; }
+  th, td { text-align:left; padding:6px 8px; border-bottom:1px solid var(--line); font-variant-numeric:tabular-nums; }
+  th { color:var(--dim); font-weight:500; font-size:11px; text-transform:uppercase; letter-spacing:.06em; }
+  th button { background:none; border:0; color:inherit; font:inherit; letter-spacing:inherit; text-transform:inherit;
+              cursor:pointer; padding:4px 2px; white-space:nowrap; }
+  th button:hover, th button:focus-visible { color:var(--text); }
+  th button .sort-mark { color:var(--accent); margin-left:3px; }
+  .table-tools, .table-footer { display:flex; align-items:center; justify-content:space-between; gap:10px; padding:8px 2px; color:var(--dim); font-size:11.5px; }
+  .table-tools label { display:flex; align-items:center; gap:8px; }
+  .table-tools select { padding:4px 7px; }
+  .table-scroll { overflow-x:auto; }
+  .table-footer button { background:#20242e; color:var(--text); border:1px solid var(--line); border-radius:6px;
+                        padding:5px 10px; cursor:pointer; font:inherit; }
+  .table-footer button:disabled { opacity:.4; cursor:default; }
+  td.mono, .mono { font-family:ui-monospace, SFMono-Regular, Menlo, monospace; font-size:11.5px; color:var(--dim); }
+  .empty { color:var(--dim); padding:30px 8px; text-align:center; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Gomoku training <span>· dashboard</span></h1>
+  <select id="run"></select>
+  <span class="pill" id="status">loading…</span>
+  <div class="spacer"></div>
+  <span class="pill">auto-refresh 3s</span>
+</header>
+
+<div class="cards" id="cards"></div>
+
+<div class="grid">
+  <div class="panel">
+    <div class="chart-head">
+      <h2>Loss</h2>
+      <div class="chart-toggles" role="group" aria-label="Loss series">
+        <label class="chart-toggle total"><input type="checkbox" data-loss="total" checked> Total</label>
+        <label class="chart-toggle policy"><input type="checkbox" data-loss="policy" checked> Policy</label>
+        <label class="chart-toggle value"><input type="checkbox" data-loss="value" checked> Value</label>
+      </div>
+    </div>
+    <canvas id="cLoss" aria-label="Training loss by iteration"></canvas>
+  </div>
+  <div class="panel"><h2>Win rate vs greedy</h2><canvas id="cWin"></canvas></div>
+  <div class="panel"><h2>Self-play throughput</h2><canvas id="cGph"></canvas></div>
+  <div class="panel"><h2>Policy entropy (collapse detector)</h2><canvas id="cEnt"></canvas></div>
+</div>
+
+<div class="panel">
+  <h2>Checkpoints</h2>
+  <div id="ckpts"></div>
+</div>
+
+<script>
+const PAL = { policy:'#5b9cf6', value:'#e0a458', total:'#e6e8ef', win:'#5fd39a', gph:'#b07cf0', ent:'#f08a5d' };
+let RUNS = [], DATA = null, current = new URLSearchParams(location.search).get('run');
+let ckptPage = 0, ckptPageSize = 10, ckptSort = 'accumulated_games', ckptDir = -1;
+
+function chart(id, series, opts = {}) {
+  const cv = document.getElementById(id);
+  const dpr = window.devicePixelRatio || 1;
+  const w = cv.clientWidth || 400, h = cv.clientHeight || 170;
+  cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
+  const ctx = cv.getContext('2d');
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, w, h);
+
+  const pad = { l: 46, r: 10, t: 10, b: 20 };
+  const iw = w - pad.l - pad.r, ih = h - pad.t - pad.b;
+
+  const pts = series.flatMap(s => s.points.filter(p => p[1] != null));
+  if (!pts.length) {
+    ctx.fillStyle = '#828a9c'; ctx.font = '12px ui-sans-serif, system-ui';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(opts.emptyText || 'no data yet', w / 2, h / 2);
+    return;
+  }
+  let xs = pts.map(p => p[0]), ys = pts.map(p => p[1]);
+  let x0 = Math.min(...xs), x1 = Math.max(...xs);
+  if (x1 === x0) { x0 -= 1; x1 += 1; }
+
+  const fixed = opts.yMin != null && opts.yMax != null;
+  let y0, y1, ticks;
+  if (fixed) {
+    y0 = opts.yMin; y1 = opts.yMax;
+    ticks = [];
+    for (let k = 0; k <= 4; k++) ticks.push(y0 + (y1 - y0) * k / 4);
+  } else {
+    const t = niceTicks(Math.min(...ys), Math.max(...ys), 4);
+    y0 = t.lo; y1 = t.hi; ticks = t.ticks;
+  }
+
+  const X = v => pad.l + (v - x0) / (x1 - x0) * iw;
+  const Y = v => pad.t + ih - (v - y0) / (y1 - y0) * ih;
+
+  // grid + y labels
+  ctx.strokeStyle = '#262b36'; ctx.lineWidth = 1;
+  ctx.fillStyle = '#6b7387'; ctx.font = '10px ui-monospace, monospace';
+  ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
+  ticks.forEach(v => {
+    const y = Y(v);
+    ctx.beginPath(); ctx.moveTo(pad.l, y); ctx.lineTo(w - pad.r, y); ctx.stroke();
+    ctx.fillText(fmt(v), pad.l - 6, y);
+  });
+  // x labels
+  ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+  ctx.fillText(String(Math.round(x0)), pad.l, pad.t + ih + 5);
+  if (x1 !== x0) ctx.fillText(String(Math.round(x1)), w - pad.r, pad.t + ih + 5);
+
+  if (opts.hline != null && opts.hline >= y0 && opts.hline <= y1) {
+    ctx.setLineDash([4, 4]); ctx.strokeStyle = '#4a5265';
+    const y = Y(opts.hline);
+    ctx.beginPath(); ctx.moveTo(pad.l, y); ctx.lineTo(w - pad.r, y); ctx.stroke();
+    ctx.setLineDash([]);
+  }
+
+  series.forEach(s => {
+    ctx.strokeStyle = s.color; ctx.lineWidth = 1.8; ctx.lineJoin = 'round';
+    let started = false;
+    s.points.forEach(([x, y]) => {
+      if (y == null) { started = false; return; }
+      const px = X(x), py = Y(y);
+      if (!started) { ctx.beginPath(); ctx.moveTo(px, py); started = true; }
+      else ctx.lineTo(px, py);
+    });
+    ctx.stroke();
+    const last = s.points.filter(p => p[1] != null).slice(-1)[0];
+    if (last) {
+      ctx.fillStyle = s.color;
+      ctx.beginPath(); ctx.arc(X(last[0]), Y(last[1]), 2.6, 0, 7); ctx.fill();
+    }
+  });
+
+  // legend
+  ctx.font = '10px ui-sans-serif, system-ui'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+  let lx = pad.l + 4;
+  series.forEach(s => {
+    ctx.fillStyle = s.color; ctx.fillRect(lx, 6, 7, 2.5);
+    ctx.fillStyle = '#828a9c'; ctx.fillText(s.name, lx + 11, 7.5);
+    lx += 16 + ctx.measureText(s.name).width;
+  });
+}
+
+function niceTicks(lo, hi, n) {
+  if (hi === lo) {
+    const pad = Math.max(Math.abs(hi) * 0.05, 0.01);
+    lo -= pad; hi += pad;
+  }
+  const dataSpan = hi - lo;
+  const axisLo = lo - dataSpan * 0.06;
+  const axisHi = hi + dataSpan * 0.06;
+  const raw = (axisHi - axisLo) / n;
+  const mag = Math.pow(10, Math.floor(Math.log10(Math.abs(raw) || 1)));
+  const norm = raw / mag;
+  let step = norm <= 1.5 ? 1 : norm <= 2.5 ? 2 : norm <= 3.5 ? 2.5 : norm <= 7 ? 5 : 10;
+  step *= mag;
+  const start = Math.ceil(axisLo / step - 1e-9) * step;
+  const count = Math.max(0, Math.min(8, Math.floor((axisHi - start) / step + 1e-9)));
+  const ticks = [];
+  for (let k = 0; k <= count; k++) ticks.push(start + k * step);
+  return { ticks, lo: axisLo, hi: axisHi };
+}
+
+function fmt(v) {
+  if (Math.abs(v) >= 1000) return (v / 1000).toFixed(1) + 'k';
+  if (Math.abs(v) >= 100) return v.toFixed(0);
+  if (Math.abs(v) >= 1) return v.toFixed(2);
+  return v.toFixed(3);
+}
+
+function card(k, v, s) {
+  return `<div class="card"><div class="k">${k}</div><div class="v">${v}</div>${s ? `<div class="s">${s}</div>` : ''}</div>`;
+}
+
+function render() {
+  const d = DATA; if (!d || !d.run) {
+    document.getElementById('cards').innerHTML = '';
+    document.getElementById('ckpts').innerHTML = '<div class="empty">No run found. Start training first.</div>';
+    ['cLoss','cWin','cGph','cEnt'].forEach(id => chart(id, []));
+    document.getElementById('ckpts').innerHTML = '<div class="empty">No checkpoints saved yet.</div>';
+    return;
+  }
+
+  const m = d.metrics, last = m[m.length - 1] || {};
+  const sincePass = d.server_time - (last.t || 0);
+  const st = document.getElementById('status');
+  if (!m.length && !d.alive) { st.className = 'pill'; st.textContent = 'no iterations logged yet'; }
+  else if (d.alive) { st.className = 'pill live'; st.textContent = 'training live'; }
+  else { st.className = 'pill stale'; st.textContent = `stopped · last pass ${fmtAge(sincePass)} ago`; }
+
+  document.getElementById('cards').innerHTML = [
+    card('Iteration', last.it ?? '–', `${(last.games ?? 0).toLocaleString()} games`),
+    card('Buffer', (last.buffer ?? 0).toLocaleString(), 'positions'),
+    card('Win vs greedy', last.winrate_greedy == null ? '–' : (100 * last.winrate_greedy).toFixed(0) + '%',
+         last.winrate_greedy == null ? 'not evaluated yet' : 'colour-swapped'),
+    card('Total loss', last.loss == null ? '–' : last.loss.toFixed(2),
+         `policy ${last.policy?.toFixed(2) ?? '–'} · value ${last.value?.toFixed(2) ?? '–'}`),
+    card('Throughput', last.games_per_hour ? Math.round(last.games_per_hour).toLocaleString() + '/h' : '–',
+         last.sims_per_s ? Math.round(last.sims_per_s).toLocaleString() + ' sims/s' : ''),
+    card('Avg plies', last.avg_plies ? last.avg_plies.toFixed(1) : '–',
+         last.resign_frac != null ? `${(100 * last.resign_frac).toFixed(0)}% resigned` : ''),
+  ].join('');
+
+  const passS = m.length > 1 ? last.t - m[m.length - 2].t : null;
+  const elapsed = (d.alive && d.pass_start) ? d.server_time - d.pass_start : null;
+  const running = (elapsed != null && elapsed >= 0)
+    ? `iteration ${d.current_it} running · ${(elapsed / 60).toFixed(1)} min`
+    : (passS ? 'last iteration, wall clock' : 'needs two iterations');
+  document.getElementById('cards').insertAdjacentHTML('beforeend',
+    card('Pass time', passS ? (passS / 60).toFixed(1) + ' min' : '–', running));
+
+  const P = (key) => m.map(r => [r.it, r[key] == null ? null : r[key]])
+  const enabledLoss = new Set([...document.querySelectorAll('[data-loss]:checked')].map(e => e.dataset.loss));
+  const lossSeries = [
+    { name: 'total', color: PAL.total, points: P('loss') },
+    { name: 'policy', color: PAL.policy, points: P('policy') },
+    { name: 'value', color: PAL.value, points: P('value') },
+  ].filter(s => enabledLoss.has(s.name));
+  chart('cLoss', lossSeries, { emptyText: 'select a loss series' });
+  chart('cWin', [{ name: 'score', color: PAL.win, points: P('winrate_greedy') }], { yMin: 0, yMax: 1 });
+  chart('cGph', [{ name: 'games/hour', color: PAL.gph, points: P('games_per_hour') }]);
+  chart('cEnt', [{ name: 'nats', color: PAL.ent, points: P('policy_entropy') }],
+        { yMin: 0, yMax: Math.log(225), hline: Math.log(225) });
+
+  renderCheckpoints(d.checkpoints);
+}
+
+function renderCheckpoints(rows) {
+  const box = document.getElementById('ckpts');
+  if (!rows.length) { box.innerHTML = '<div class="empty">No checkpoints saved yet.</div>'; return; }
+  const value = (r, key) => key === 'name' ? r.name : key === 'created' ? (r.created || '') : (r[key] ?? null);
+  const sorted = [...rows].sort((a, b) => {
+    const x = value(a, ckptSort), y = value(b, ckptSort);
+    if (x == null && y == null) return 0;
+    if (x == null) return 1; // keep missing values at the bottom in either direction
+    if (y == null) return -1;
+    return (typeof x === 'string' ? x.localeCompare(y) : x - y) * ckptDir;
+  });
+  const pages = Math.max(1, Math.ceil(sorted.length / ckptPageSize));
+  ckptPage = Math.min(ckptPage, pages - 1);
+  const pageRows = sorted.slice(ckptPage * ckptPageSize, (ckptPage + 1) * ckptPageSize);
+  const cols = [
+    ['name','Checkpoint'], ['games','Games this pass'], ['accumulated_games','Accumulated games'],
+    ['policy_loss','Policy loss'], ['value_loss','Value loss'], ['winrate','Win vs greedy'],
+    ['params','Params'], ['created','Saved'],
+  ];
+  const mark = key => ckptSort === key ? `<span class="sort-mark">${ckptDir < 0 ? '▼' : '▲'}</span>` : '';
+  const fmtNum = x => x == null ? '<span style="color:#828a9c">–</span>' : Number(x).toLocaleString();
+  box.innerHTML = `
+    <div class="table-tools">
+      <label>Rows per page
+        <select id="ckptPageSize" aria-label="Rows per page">
+          ${[10,20,50].map(n => `<option value="${n}" ${n === ckptPageSize ? 'selected' : ''}>${n}</option>`).join('')}
+        </select>
+      </label>
+      <span>${sorted.length ? `${ckptPage * ckptPageSize + 1}–${Math.min((ckptPage + 1) * ckptPageSize, sorted.length)} of ${sorted.length}` : '0 checkpoints'}</span>
+    </div>
+    <div class="table-scroll"><table id="ckptTable"><thead><tr>${cols.map(([key,label]) =>
+      `<th scope="col" aria-sort="${ckptSort === key ? (ckptDir < 0 ? 'descending' : 'ascending') : 'none'}"><button type="button" data-sort="${key}">${label}${mark(key)}</button></th>`
+    ).join('')}</tr></thead>
+    <tbody>${pageRows.map(c => `<tr>
+      <td class="mono">${c.name}</td>
+      <td>${fmtNum(c.games)}</td>
+      <td>${fmtNum(c.accumulated_games)}</td>
+      <td>${c.policy_loss == null ? '<span style="color:#828a9c">–</span>' : Number(c.policy_loss).toFixed(3)}</td>
+      <td>${c.value_loss == null ? '<span style="color:#828a9c">–</span>' : Number(c.value_loss).toFixed(3)}</td>
+      <td>${c.winrate == null ? '<span style="color:#828a9c">–</span>' : (100 * c.winrate).toFixed(0) + '%'}</td>
+      <td>${c.params ? (c.params / 1e6).toFixed(2) + 'M' : '–'}</td>
+      <td class="mono">${c.created || ''}</td>
+    </tr>`).join('')}</tbody></table></div>
+    <div class="table-footer">
+      <span>Sorted by ${cols.find(c => c[0] === ckptSort)?.[1] || ckptSort} ${ckptDir < 0 ? 'descending' : 'ascending'}</span>
+      <div><button type="button" data-page="prev" ${ckptPage <= 0 ? 'disabled' : ''}>Previous</button>
+      <span style="padding:0 8px">Page ${ckptPage + 1} of ${pages}</span>
+      <button type="button" data-page="next" ${ckptPage >= pages - 1 ? 'disabled' : ''}>Next</button></div>
+    </div>`;
+}
+
+function fmtAge(s) {
+  if (s < 90) return Math.round(s) + 's';
+  if (s < 5400) return Math.round(s / 60) + ' min';
+  return (s / 3600).toFixed(1) + ' h';
+}
+
+async function poll() {
+  try {
+    const q = current ? `?run=${encodeURIComponent(current)}` : '';
+    const r = await fetch('/api/series' + q);
+    DATA = await r.json();
+    if (DATA.run) {
+      current = DATA.run;
+      const sel = document.getElementById('run');
+      if (sel.dataset.runs !== DATA.runs.join(',')) {
+        sel.dataset.runs = DATA.runs.join(',');
+        sel.innerHTML = DATA.runs.map(x => `<option>${x}</option>`).join('');
+      }
+      if (sel.value !== current) sel.value = current;
+    }
+    render();
+  } catch (e) { /* server gone; keep the last frame */ }
+}
+
+document.getElementById('run').addEventListener('change', e => { current = e.target.value; poll(); });
+document.querySelectorAll('[data-loss]').forEach(e => e.addEventListener('change', render));
+document.getElementById('ckpts').addEventListener('click', e => {
+  const sort = e.target.closest('button[data-sort]');
+  const page = e.target.closest('button[data-page]');
+  if (sort) {
+    const key = sort.dataset.sort;
+    if (ckptSort === key) ckptDir *= -1;
+    else { ckptSort = key; ckptDir = key === 'accumulated_games' ? -1 : 1; }
+    ckptPage = 0;
+    renderCheckpoints(DATA?.checkpoints || []);
+  } else if (page) {
+    ckptPage += page.dataset.page === 'next' ? 1 : -1;
+    renderCheckpoints(DATA?.checkpoints || []);
+  }
+});
+document.getElementById('ckpts').addEventListener('change', e => {
+  if (e.target.id === 'ckptPageSize') {
+    ckptPageSize = Number(e.target.value);
+    ckptPage = 0;
+    renderCheckpoints(DATA?.checkpoints || []);
+  }
+});
+window.addEventListener('resize', render);
+poll();
+setInterval(poll, 3000);
+</script>
+</body>
+</html>
