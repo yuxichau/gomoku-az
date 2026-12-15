@@ -1,0 +1,20 @@
+{
+  "iteration": 19,
+  "run": "fast",
+  "net_cfg": {
+    "blocks": 4,
+    "channels": 96,
+    "dilations": [
+      1,
+      2,
+      4
+    ],
+    "aux": false
+  },
+  "params": 799562,
+  "selfplay_sims": 300,
+  "created": "2026-12-13 20:33:22",
+  "games_total": 3516,
+  "positions_total": 95457,
+  "winrate_greedy": 0.4
+}

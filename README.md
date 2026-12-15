@@ -60,6 +60,11 @@ In the browser you get:
 - **visit heatmap** and top-5 move markers from the agent's actual search;
 - undo, colour choice, move list, and the agent's own value estimate.
 
+Agent-vs-agent example: gen 0069 played Black against gen 0059 as White at 50
+simulations per move. Gen 0069 won on move 13.
+
+![Self-play match: gen 0069 vs gen 0059](docs/screenshots/self-play-gen-0069-vs-gen-0059.png)
+
 Checkpoints are self-describing (`model.pt` + `meta.json` holding the net
 config), so switching generations never needs a matching config file.
 
@@ -85,6 +90,8 @@ value loss, and evaluation score. Sort any column and page through the full
 checkpoint history. The loss graph has independent Total / Policy / Value
 toggles; its vertical scale follows the visible series, rather than forcing the
 axis to start at zero.
+
+![Training dashboard after iteration 69](docs/screenshots/training-dashboard.png)
 
 One JSON row per iteration lands in `runs/<name>/metrics.jsonl`:
 
@@ -132,7 +139,25 @@ To continue a run for five more iterations after iteration 64, for example:
 
 ### Publishing checkpoints
 
-Keep generated files in `runs/`; `.gitignore` excludes checkpoints, metrics, and replay buffers from normal commits. The current network checkpoint is about 3.1 MB (`model.pt`) plus a small `meta.json`, so a selected checkpoint can be committed directly if the repository should contain a small, versioned model. Copy only the chosen checkpoint into a deliberate directory such as `models/`, and include its metadata and the training config or a link to the run details. Avoid committing every generation: Git retains old versions, so deleting checkpoints later does not recover the repository space.
+Training outputs stay in `runs/`; `.gitignore` excludes checkpoints, metrics, and replay buffers from ordinary commits. The selected checkpoints from the `fast` run are published under `models/fast/`. Each directory contains `model.pt` (about 3.1 MB) and `meta.json`; the seven models total about 22 MB. The run configuration is `configs/fast.yaml`.
+
+| Checkpoint | Games played | Score vs greedy |
+|---|---:|---:|
+| [gen_0009](models/fast/gen_0009/) | 1,530 | 2.5% |
+| [gen_0019](models/fast/gen_0019/) | 3,516 | 40% |
+| [gen_0029](models/fast/gen_0029/) | 5,518 | 47.5% |
+| [gen_0039](models/fast/gen_0039/) | 7,520 | 77.5% |
+| [gen_0049](models/fast/gen_0049/) | 9,522 | 65% |
+| [gen_0059](models/fast/gen_0059/) | 11,524 | 52.5% |
+| [gen_0069](models/fast/gen_0069/) | 14,373 | 60% |
+
+The scores use 40 colour-swapped games per checkpoint and vary substantially, so treat them as noisy samples. To load one of these committed models, pass its directory to the player, for example:
+
+```bash
+.venv/bin/python -m gomoku.play --checkpoint models/fast/gen_0069 --sims 400
+```
+
+Avoid committing every generation: Git retains old versions, so deleting checkpoints later does not recover the repository space.
 
 GitHub warns on regular Git files above 50 MiB and rejects individual files above 100 MiB. Git LFS can store larger files outside the Git object history; its per-file limit depends on the GitHub plan (2 GB on Free and Pro, 4 GB on Team, 5 GB on Enterprise Cloud), and storage/bandwidth quotas may apply. For a growing checkpoint ladder, publish selected files as GitHub Release assets or use a model-hosting service, then keep links and metadata in this repository. There is no practical benefit to putting replay buffers in Git; they are much larger and are only needed to resume training.
 
